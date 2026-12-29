@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { Worker } = require('worker_threads');
+const { renderProgress, endProgressLine } = require('./progressBar');
 
 const filePath = process.argv[2];
 const knownSuffix = process.argv[3];
@@ -112,7 +113,8 @@ for (const info of chunkInfo) {
     } else if (msg.type === 'done') {
       if (msg.found && !found) {
         found = msg.found;
-        console.log('\n*** PASSWORD FOUND: ' + found + ' ***');
+        endProgressLine();
+        console.log('*** PASSWORD FOUND: ' + found + ' ***');
         fs.writeFileSync(foundFile, 'PDF: ' + filePath + '\nPassword: ' + found + '\nFound at: ' + new Date().toString() + '\n');
         console.log('Saved to: ' + foundFile);
         workers.forEach((x) => x.terminate());
@@ -120,26 +122,27 @@ for (const info of chunkInfo) {
     }
   });
   w.on('error', (err) => {
-    console.error('\n[worker ' + info.c + ' crashed] ' + (err && err.stack ? err.stack : err));
+    endProgressLine();
+    console.error('[worker ' + info.c + ' crashed] ' + (err && err.stack ? err.stack : err));
   });
   w.on('exit', (code) => {
     if (code !== 0) {
+      endProgressLine();
       console.error('[worker ' + info.c + ' exited with code ' + code + ']');
     }
     finished++;
     if (finished === workers.length) {
-      if (!found) console.log('\nAll workers finished this range. Password not found here.');
+      clearInterval(interval);
+      if (!found) {
+        endProgressLine();
+        console.log('All workers finished this range. Password not found here.');
+      }
       process.exit(found ? 0 : 1);
     }
   });
 }
 
 const interval = setInterval(() => {
-  const elapsed = (Date.now() - startTime) / 1000;
-  const rate = Math.round((totalTried - alreadyDone) / elapsed);
-  console.log(
-    'Progress: ~' + totalTried.toLocaleString() + ' / ' + totalRange.toLocaleString() + ' tried (' +
-      ((totalTried / totalRange) * 100).toFixed(2) + '%), ~' + rate.toLocaleString() + '/sec'
-  );
-}, 10000);
+  renderProgress({ done: totalTried, total: totalRange, startTime, baseDone: alreadyDone, label: 'suffix "' + knownSuffix + '"' });
+}, 250);
 interval.unref();
