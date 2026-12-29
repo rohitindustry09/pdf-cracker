@@ -74,7 +74,13 @@ for (const info of chunkInfo) {
       }
     }
   });
-  w.on('exit', () => {
+  w.on('error', (err) => {
+    console.error('\n[worker ' + info.c + ' crashed] ' + (err && err.stack ? err.stack : err));
+  });
+  w.on('exit', (code) => {
+    if (code !== 0) {
+      console.error('[worker ' + info.c + ' exited with code ' + code + ']');
+    }
     finished++;
     if (finished === workers.length) {
       if (!found) console.log('\nAll workers finished this range. Password not found here.');
