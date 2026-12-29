@@ -3,14 +3,20 @@ const { tryPassword } = require('./pdfAuth');
 
 const filePath = process.argv[2];
 const knownSuffix = process.argv[3];
+const totalLength = parseInt(process.argv[4] || '11', 10);
 
 if (!filePath || !knownSuffix) {
-  console.error('Usage: node crackSuffix.js <path-to-pdf> <known-last-digits>');
+  console.error('Usage: node crackSuffix.js <path-to-pdf> <known-last-digits> [totalLength=11]');
+  process.exit(1);
+}
+
+const unknownLen = totalLength - knownSuffix.length;
+if (unknownLen < 0) {
+  console.error('Known suffix (' + knownSuffix.length + ' digits) is longer than totalLength (' + totalLength + ').');
   process.exit(1);
 }
 
 const enc = parsePdfEncryption(filePath);
-const unknownLen = 11 - knownSuffix.length;
 const total = Math.pow(10, unknownLen);
 
 console.log('Trying ' + total + ' combinations, suffix fixed as "' + knownSuffix + '"...');
