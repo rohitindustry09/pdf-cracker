@@ -42,6 +42,41 @@ function extractBalancedParens(str, startIdx) {
   return str.slice(startIdx, i);
 }
 
+// Blanks out nested sub-dictionaries (e.g. /CF << /StdCF << ... >> >>) while
+// keeping depth-1 (top-level) text intact. Without this, a flat indexOf
+// search for a key like /Length can match the SAME key name reused inside a
+// nested dictionary (the Crypt Filter's /Length is in bytes, the top-level
+// /Encrypt dict's /Length is in bits) and silently return the wrong value.
+function stripNestedDicts(text) {
+  let depth = 0;
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '<' && text[i + 1] === '<') {
+      depth++;
+      out += depth <= 1 ? '<<' : '  ';
+      i++;
+      continue;
+    }
+    if (text[i] === '>' && text[i + 1] === '>') {
+      out += depth <= 1 ? '>>' : '  ';
+      depth--;
+      i++;
+      continue;
+    }
+    out += depth <= 1 ? text[i] : ' ';
+  }
+  return out;
+}
+
+// For V >= 4 (Crypt Filter based encryption), the real key length lives
+// inside /CF's filter sub-dictionary (commonly /StdCF), given in BYTES.
+function getCryptFilterKeyLengthBytes(rawDict) {
+  const cfIdx = rawDict.indexOf('/CF');
+  if (cfIdx === -1) return null;
+  const m = rawDict.slice(cfIdx).match(/\/Length\s+(\d+)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
 function findDictValue(dictStr, key) {
   const idx = dictStr.indexOf('/' + key);
   if (idx === -1) return null;
@@ -95,7 +130,10 @@ function parsePdfEncryption(filePath) {
   const objMatch = str.match(objRegex);
   if (!objMatch) throw new Error(`Could not find encrypt object ${objNum} ${genNum} obj.`);
   const encDict = objMatch[2];
-  const get = (key) => findDictValue(encDict, key);
+  // Search only depth-1 (top-level) keys so a nested /CF dict's /Length
+  // (bytes) is never mistaken for the top-level /Length (bits).
+  const topLevelDict = stripNestedDicts(encDict);
+  const get = (key) => findDictValue(topLevelDict, key);
 
   const V = parseInt((get('V') || {}).value || '1', 10);
   const R = parseInt((get('R') || {}).value || '2', 10);
@@ -109,7 +147,16 @@ function parsePdfEncryption(filePath) {
   const O = Oentry.type === 'hex' ? hexStringToBuffer(Oentry.value) : parseLiteralString(Oentry.value);
   const U = Uentry.type === 'hex' ? hexStringToBuffer(Uentry.value) : parseLiteralString(Uentry.value);
 
-  return { V, R, keyLengthBytes: lengthBits / 8, P, encryptMetadata, id: idBuf, O, U };
+  let keyLengthBytes = lengthBits / 8;
+  if (V >= 4) {
+    // V4/V5 (Crypt Filter) encryption: the authoritative key length is the
+    // Crypt Filter's own /Length, in bytes, not the top-level /Length.
+    const cfBytes = getCryptFilterKeyLengthBytes(encDict);
+    if (cfBytes) keyLengthBytes = cfBytes;
+    else if (!get('Length')) keyLengthBytes = 16; // common default: AES-128
+  }
+
+  return { V, R, keyLengthBytes, P, encryptMetadata, id: idBuf, O, U };
 }
 
 module.exports = { parsePdfEncryption };
