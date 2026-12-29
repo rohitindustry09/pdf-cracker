@@ -3,7 +3,7 @@ const fs = require('fs');
 const { parsePdfEncryption } = require('./parsePdf');
 const { tryPassword } = require('./pdfAuth');
 
-const { filePath, length, startIndex, endIndex, progressFile, suffix } = workerData;
+const { filePath, length, startIndex, endIndex, progressFile, prefix, suffix } = workerData;
 const enc = parsePdfEncryption(filePath);
 
 let resumeFrom = startIndex;
@@ -16,11 +16,12 @@ let found = null;
 let count = 0;
 
 // `length` here is the number of digits THIS worker iterates over - the
-// full password length when no suffix is fixed, or just the unknown
-// (unfixed) prefix length when a known suffix is supplied.
+// full password length when nothing is fixed, or just the unknown
+// (unfixed) digit count when a known prefix and/or suffix is supplied.
+// Supports a known prefix, a known suffix, both at once, or neither.
 for (let n = resumeFrom; n < endIndex; n++) {
-  const prefix = n.toString().padStart(length, '0');
-  const candidate = suffix ? prefix + suffix : prefix;
+  const digits = n.toString().padStart(length, '0');
+  const candidate = (prefix || '') + digits + (suffix || '');
   count++;
   if (tryPassword(candidate, enc)) { found = candidate; break; }
   if (count % 50000 === 0) {
