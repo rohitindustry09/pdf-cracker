@@ -14,6 +14,23 @@ if (!filePath) {
   process.exit(1);
 }
 
+// Guard against invalid/absurd arguments silently producing NaN/Infinity
+// math downstream, which previously made every worker's loop never run a
+// single iteration while still reporting "Password not found here" - a
+// false negative that looked like a completed, exhaustive search.
+if (!Number.isInteger(length) || length < 1 || length > 15) {
+  console.error('Invalid length: ' + process.argv[3] + '. Must be an integer from 1 to 15 (10^length must fit in a safe JS integer).');
+  process.exit(1);
+}
+if (!Number.isFinite(rangeEnd) || !Number.isInteger(rangeStart) || !Number.isInteger(rangeEnd) || rangeStart < 0 || rangeEnd > Math.pow(10, length) || rangeStart >= rangeEnd) {
+  console.error('Invalid range [' + rangeStart + ', ' + rangeEnd + ') for length ' + length + '.');
+  process.exit(1);
+}
+if (!Number.isInteger(numWorkers) || numWorkers < 1) {
+  console.error('Invalid numWorkers: ' + process.argv[4]);
+  process.exit(1);
+}
+
 const progressDir = path.join(__dirname, 'progress');
 fs.mkdirSync(progressDir, { recursive: true });
 const foundFile = path.join(__dirname, 'found-password.txt');

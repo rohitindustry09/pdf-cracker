@@ -10,6 +10,15 @@ if (!filePath || !knownSuffix) {
   process.exit(1);
 }
 
+if (!Number.isInteger(totalLength) || totalLength < 1 || totalLength > 15) {
+  console.error('Invalid totalLength: ' + process.argv[4] + '. Must be an integer from 1 to 15.');
+  process.exit(1);
+}
+if (!/^\d+$/.test(knownSuffix)) {
+  console.error('Known suffix must contain only digits, got: "' + knownSuffix + '"');
+  process.exit(1);
+}
+
 const unknownLen = totalLength - knownSuffix.length;
 if (unknownLen < 0) {
   console.error('Known suffix (' + knownSuffix.length + ' digits) is longer than totalLength (' + totalLength + ').');
